@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trò Chơi Nhận Diện Khuôn Mặt</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Nunito', sans-serif; }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(255,215,0,0.5); }
+      50% { box-shadow: 0 0 40px rgba(255,215,0,0.8); }
+    }
+    
+    @keyframes star-fall {
+      0% { transform: translateY(-100%) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100%) rotate(720deg); opacity: 0; }
+    }
+    
+    @keyframes bounce-in {
+      0% { transform: scale(0); opacity: 0; }
+      50% { transform: scale(1.2); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px); }
+      75% { transform: translateX(10px); }
+    }
+    
+    @keyframes tilt-hint-left {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-15deg); }
+    }
+    
+    @keyframes tilt-hint-right {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(15deg); }
+    }
+    
+    .float-animation { animation: float 3s ease-in-out infinite; }
+    .pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+    .bounce-in { animation: bounce-in 0.5s ease-out forwards; }
+    .shake { animation: shake 0.5s ease-in-out; }
+    
+    .star {
+      position: fixed;
+      font-size: 2rem;
+      animation: star-fall 2s ease-in forwards;
+      z-index: 100;
+    }
+    
+    .option-card {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    
+    .option-card:hover {
+      transform: scale(1.05);
+    }
+    
+    .option-card.selected-left {
+      transform: scale(1.1);
+      box-shadow: 0 0 30px rgba(34, 197, 94, 0.8);
+    }
+    
+    .option-card.selected-right {
+      transform: scale(1.1);
+      box-shadow: 0 0 30px rgba(34, 197, 94, 0.8);
+    }
+    
+    .tilt-indicator {
+      transition: all 0.2s ease;
+    }
+    
+    .tilt-left .tilt-indicator {
+      transform: rotate(-20deg);
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+    }
+    
+    .tilt-right .tilt-indicator {
+      transform: rotate(20deg);
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+    }
+    
+    .camera-frame {
+      border: 4px solid #fbbf24;
+      border-radius: 50%;
+      overflow: hidden;
+    }
+    
+    .progress-ring {
+      transform: rotate(-90deg);
+    }
+    
+    .progress-ring circle {
+      transition: stroke-dashoffset 1s linear;
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full overflow-auto bg-gradient-to-br from-purple-400 via-pink-300 to-yellow-200">
+  <div id="app" class="w-full min-h-full flex flex-col items-center justify-center p-4"><!-- Start Screen -->
+   <div id="start-screen" class="text-center">
+    <div class="mb-6"><span class="text-8xl float-animation inline-block">🎮</span>
+    </div>
+    <h1 id="game-title" class="text-4xl md:text-5xl font-extrabold text-white drop-shadow-lg mb-4">Trò Chơi Nhận Diện</h1>
+    <p class="text-xl text-white/90 mb-8 max-w-md mx-auto">Nghiêng đầu sang trái hoặc phải để chọn đáp án! 🐰🐱</p><button id="start-btn" class="bg-gradient-to-r from-green-400 to-emerald-500 text-white text-2xl font-bold py-4 px-10 rounded-full shadow-lg hover:shadow-xl transform hover:scale-105 transition-all pulse-glow"> 🚀 Bắt đầu chơi! </button>
+    <div class="mt-8 bg-white/30 backdrop-blur rounded-2xl p-6 max-w-sm mx-auto">
+     <h3 class="font-bold text-white text-lg mb-3">📖 Cách chơi:</h3>
+     <div class="text-left text-white/90 space-y-2">
+      <p>👈 Nghiêng đầu <strong>TRÁI</strong> → Chọn bên TRÁI</p>
+      <p>👉 Nghiêng đầu <strong>PHẢI</strong> → Chọn bên PHẢI</p>
+      <p>⏱️ Mỗi câu có 15 giây</p>
+     </div>
+    </div>
+   </div><!-- Game Screen -->
+   <div id="game-screen" class="hidden w-full max-w-4xl"><!-- Header -->
+    <div class="flex justify-between items-center mb-4">
+     <div class="bg-white/40 backdrop-blur rounded-full px-4 py-2"><span class="font-bold text-purple-700">Câu <span id="question-num">1</span>/5</span>
+     </div><!-- Timer -->
+     <div class="relative">
+      <svg class="progress-ring w-16 h-16" viewbox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="#e5e7eb" stroke-width="6" /> <circle id="timer-circle" cx="30" cy="30" r="26" fill="none" stroke="#22c55e" stroke-width="6" stroke-dasharray="163.36" stroke-dashoffset="0" stroke-linecap="round" />
+      </svg><span id="timer-text" class="absolute inset-0 flex items-center justify-center font-bold text-lg text-green-600">15</span>
+     </div>
+     <div class="bg-white/40 backdrop-blur rounded-full px-4 py-2"><span class="font-bold text-yellow-600">⭐ <span id="score">0</span></span>
+     </div>
+    </div><!-- Camera Feed -->
+    <div class="flex justify-center mb-4">
+     <div class="relative">
+      <div class="camera-frame w-24 h-24 md:w-32 md:h-32 bg-gray-800">
+       <video id="video" class="w-full h-full object-cover transform scale-x-[-1]" autoplay playsinline></video>
+      </div>
+      <div id="tilt-indicator" class="tilt-indicator absolute -bottom-2 left-1/2 transform -translate-x-1/2 bg-yellow-400 text-white text-xs font-bold px-3 py-1 rounded-full">
+       😊 Thẳng
+      </div>
+     </div>
+    </div><!-- Question -->
+    <div class="bg-white/50 backdrop-blur rounded-3xl p-6 mb-6 text-center">
+     <h2 id="question-text" class="text-2xl md:text-3xl font-bold text-purple-800"></h2>
+    </div><!-- Options -->
+    <div class="grid grid-cols-2 gap-4 md:gap-8"><!-- Left Option -->
+     <div id="option-left" class="option-card bg-white rounded-3xl p-4 md:p-6 text-center shadow-xl">
+      <div id="option-left-emoji" class="text-6xl md:text-8xl mb-3"></div>
+      <p id="option-left-text" class="text-lg md:text-xl font-bold text-gray-700"></p>
+      <div class="mt-2 text-sm text-gray-500">
+       👈 Nghiêng trái
+      </div>
+     </div><!-- Right Option -->
+     <div id="option-right" class="option-card bg-white rounded-3xl p-4 md:p-6 text-center shadow-xl">
+      <div id="option-right-emoji" class="text-6xl md:text-8xl mb-3"></div>
+      <p id="option-right-text" class="text-lg md:text-xl font-bold text-gray-700"></p>
+      <div class="mt-2 text-sm text-gray-500">
+       Nghiêng phải 👉
+      </div>
+     </div>
+    </div>
+   </div><!-- Result Overlay -->
+   <div id="result-overlay" class="hidden fixed inset-0 flex items-center justify-center z-50 bg-black/50">
+    <div id="result-card" class="bg-white rounded-3xl p-8 text-center max-w-sm mx-4 bounce-in">
+     <div id="result-emoji" class="text-7xl mb-4"></div>
+     <h3 id="result-message" class="text-2xl font-bold mb-4"></h3><button id="next-btn" class="bg-gradient-to-r from-blue-400 to-purple-500 text-white font-bold py-3 px-8 rounded-full text-lg"> Tiếp tục ➡️ </button>
+    </div>
+   </div><!-- End Screen -->
+   <div id="end-screen" class="hidden text-center">
+    <div class="mb-6"><span class="text-8xl float-animation inline-block">🏆</span>
+    </div>
+    <h2 class="text-4xl md:text-5xl font-extrabold text-white drop-shadow-lg mb-4">Hoàn thành!</h2>
+    <div class="bg-white/40 backdrop-blur rounded-3xl p-8 max-w-sm mx-auto mb-6">
+     <p class="text-2xl font-bold text-purple-800 mb-2">Điểm số của bạn:</p>
+     <p class="text-6xl font-extrabold text-yellow-500" id="final-score">0</p>
+     <p class="text-xl text-gray-600">/5 câu đúng</p>
+    </div><button id="replay-btn" class="bg-gradient-to-r from-pink-400 to-red-500 text-white text-2xl font-bold py-4 px-10 rounded-full shadow-lg hover:shadow-xl transform hover:scale-105 transition-all"> 🔄 Chơi lại </button>
+   </div>
+  </div>
+  <canvas id="face-canvas" class="hidden"></canvas>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4/face_mesh.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.min.js"></script>
+  <script>
+    // Default configuration
+    const defaultConfig = {
+      game_title: 'Trò Chơi Nhận Diện',
+      correct_message: 'Xin chúc mừng! Câu trả lời chính xác! 🎉',
+      wrong_message: 'Rất tiếc! Câu trả lời chưa đúng 😢',
+      primary_color: '#9333ea',
+      secondary_color: '#ec4899',
+      text_color: '#581c87',
+      accent_color: '#22c55e',
+      background_color: '#fde68a'
+    };
+    
+    // Questions for 2-year-olds about colors and animals
+    const questions = [
+      {
+        question: '🎨 Đâu là con MÈO?',
+        left: { emoji: '🐱', text: 'Con Mèo', isCorrect: true },
+        right: { emoji: '🐶', text: 'Con Chó', isCorrect: false }
+      },
+      {
+        question: '🌈 Đâu là màu ĐỎ?',
+        left: { emoji: '🔵', text: 'Màu Xanh', isCorrect: false },
+        right: { emoji: '🔴', text: 'Màu Đỏ', isCorrect: true }
+      },
+      {
+        question: '🐾 Đâu là con THỎ?',
+        left: { emoji: '🐰', text: 'Con Thỏ', isCorrect: true },
+        right: { emoji: '🐻', text: 'Con Gấu', isCorrect: false }
+      },
+      {
+        question: '🎨 Đâu là màu VÀNG?',
+        left: { emoji: '💛', text: 'Màu Vàng', isCorrect: true },
+        right: { emoji: '💚', text: 'Màu Xanh lá', isCorrect: false }
+      },
+      {
+        question: '🐾 Đâu là con VOI?',
+        left: { emoji: '🦁', text: 'Con Sư Tử', isCorrect: false },
+        right: { emoji: '🐘', text: 'Con Voi', isCorrect: true }
+      }
+    ];
+    
+    // Game state
+    let currentQuestion = 0;
+    let score = 0;
+    let timeLeft = 15;
+    let timerInterval = null;
+    let faceMesh = null;
+    let camera = null;
+    let isAnswering = false;
+    let tiltHoldTime = 0;
+    const TILT_THRESHOLD = 15;
+    const HOLD_TIME_REQUIRED = 500; // ms to hold tilt
+    let lastTiltDirection = null;
+    let tiltStartTime = 0;
+    
+    // DOM Elements
+    const startScreen = document.getElementById('start-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const endScreen = document.getElementById('end-screen');
+    const resultOverlay = document.getElementById('result-overlay');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('face-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Initialize Element SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange: async (config) => {
+          document.getElementById('game-title').textContent = config.game_title || defaultConfig.game_title;
+        },
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.background_color || defaultConfig.background_color,
+              set: (value) => window.elementSdk.setConfig({ background_color: value })
+            },
+            {
+              get: () => config.primary_color || defaultConfig.primary_color,
+              set: (value) => window.elementSdk.setConfig({ primary_color: value })
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => window.elementSdk.setConfig({ text_color: value })
+            },
+            {
+              get: () => config.accent_color || defaultConfig.accent_color,
+              set: (value) => window.elementSdk.setConfig({ accent_color: value })
+            },
+            {
+              get: () => config.secondary_color || defaultConfig.secondary_color,
+              set: (value) => window.elementSdk.setConfig({ secondary_color: value })
+            }
+          ],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title],
+          ['correct_message', config.correct_message || defaultConfig.correct_message],
+          ['wrong_message', config.wrong_message || defaultConfig.wrong_message]
+        ])
+      });
+    }
+    
+    // Face detection setup
+    async function initFaceDetection() {
+      try {
+        faceMesh = new FaceMesh({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4/${file}`
+        });
+        
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: true,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        
+        faceMesh.onResults(onFaceResults);
+        
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 320, height: 240, facingMode: 'user' }
+        });
+        
+        video.srcObject = stream;
+        
+        video.onloadedmetadata = () => {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          detectFace();
+        };
+      } catch (error) {
+        console.error('Camera access error:', error);
+        document.getElementById('tilt-indicator').textContent = '📷 Cần camera';
+      }
+    }
+    
+    async function detectFace() {
+      if (faceMesh && video.readyState >= 2) {
+        await faceMesh.send({ image: video });
+      }
+      requestAnimationFrame(detectFace);
+    }
+    
+    function onFaceResults(results) {
+      if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+        updateTiltIndicator('neutral');
+        return;
+      }
+      
+      const landmarks = results.multiFaceLandmarks[0];
+      
+      // Calculate head tilt using nose and between eyes
+      // Camera shows mirrored view, so we need to account for that
+      const nose = landmarks[1];      // Nose tip
+      const leftEyeInner = landmarks[133];   // Left eye inner corner (player's LEFT eye)
+      const rightEyeInner = landmarks[362];  // Right eye inner corner (player's RIGHT eye)
+      
+      // Get eye center for tilt calculation
+      const eyeCenterX = (leftEyeInner.x + rightEyeInner.x) / 2;
+      
+      // Calculate horizontal distance from nose to eye center line
+      const tiltOffset = nose.x - eyeCenterX;
+      
+      // Positive offset means nose tilts toward RIGHT (player's right)
+      // Negative offset means nose tilts toward LEFT (player's left)
+      
+      let currentTilt = 'neutral';
+      if (tiltOffset < -TILT_THRESHOLD / 100) {  // Adjusted threshold for coordinate system
+        currentTilt = 'right'; // Player tilts RIGHT (nose goes right)
+      } else if (tiltOffset > TILT_THRESHOLD / 100) {
+        currentTilt = 'left';  // Player tilts LEFT (nose goes left)
+      }
+      
+      updateTiltIndicator(currentTilt);
+      
+      // Handle answer selection with hold time
+      if (!isAnswering && gameScreen.classList.contains('hidden') === false) {
+        if (currentTilt !== 'neutral') {
+          if (currentTilt === lastTiltDirection) {
+            if (Date.now() - tiltStartTime >= HOLD_TIME_REQUIRED) {
+              selectAnswer(currentTilt);
+            }
+          } else {
+            lastTiltDirection = currentTilt;
+            tiltStartTime = Date.now();
+          }
+        } else {
+          lastTiltDirection = null;
+          tiltStartTime = 0;
+        }
+      }
+    }
+    
+    function updateTiltIndicator(direction) {
+      const indicator = document.getElementById('tilt-indicator');
+      const leftOption = document.getElementById('option-left');
+      const rightOption = document.getElementById('option-right');
+      
+      leftOption.classList.remove('selected-left');
+      rightOption.classList.remove('selected-right');
+      
+      if (direction === 'left') {
+        indicator.textContent = '👈 TRÁI';
+        indicator.className = 'tilt-indicator absolute -bottom-2 left-1/2 transform -translate-x-1/2 bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-full';
+        leftOption.classList.add('selected-left');
+      } else if (direction === 'right') {
+        indicator.textContent = 'PHẢI 👉';
+        indicator.className = 'tilt-indicator absolute -bottom-2 left-1/2 transform -translate-x-1/2 bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-full';
+        rightOption.classList.add('selected-right');
+      } else {
+        indicator.textContent = '😊 Thẳng';
+        indicator.className = 'tilt-indicator absolute -bottom-2 left-1/2 transform -translate-x-1/2 bg-yellow-400 text-white text-xs font-bold px-3 py-1 rounded-full';
+      }
+    }
+    
+    function selectAnswer(direction) {
+      if (isAnswering) return;
+      isAnswering = true;
+      clearInterval(timerInterval);
+      
+      const question = questions[currentQuestion];
+      let isCorrect = false;
+      
+      if (direction === 'left') {
+        isCorrect = question.left.isCorrect;
+      } else {
+        isCorrect = question.right.isCorrect;
+      }
+      
+      showResult(isCorrect);
+    }
+    
+    function showResult(isCorrect) {
+      const config = window.elementSdk?.config || defaultConfig;
+      const resultCard = document.getElementById('result-card');
+      const resultEmoji = document.getElementById('result-emoji');
+      const resultMessage = document.getElementById('result-message');
+      
+      if (isCorrect) {
+        score++;
+        document.getElementById('score').textContent = score;
+        resultEmoji.textContent = '🎉';
+        resultMessage.textContent = config.correct_message || defaultConfig.correct_message;
+        resultMessage.className = 'text-2xl font-bold mb-4 text-green-600';
+        resultCard.className = 'bg-white rounded-3xl p-8 text-center max-w-sm mx-4 bounce-in border-4 border-green-400';
+        createStars();
+      } else {
+        resultEmoji.textContent = '😢';
+        resultMessage.textContent = config.wrong_message || defaultConfig.wrong_message;
+        resultMessage.className = 'text-2xl font-bold mb-4 text-red-500';
+        resultCard.className = 'bg-white rounded-3xl p-8 text-center max-w-sm mx-4 shake border-4 border-red-400';
+      }
+      
+      resultOverlay.classList.remove('hidden');
+    }
+    
+    function createStars() {
+      for (let i = 0; i < 20; i++) {
+        setTimeout(() => {
+          const star = document.createElement('div');
+          star.className = 'star';
+          star.textContent = '⭐';
+          star.style.left = Math.random() * 100 + '%';
+          star.style.fontSize = (1 + Math.random() * 2) + 'rem';
+          star.style.animationDuration = (1.5 + Math.random()) + 's';
+          document.body.appendChild(star);
+          
+          setTimeout(() => star.remove(), 2500);
+        }, i * 100);
+      }
+    }
+    
+    function loadQuestion() {
+      if (currentQuestion >= questions.length) {
+        showEndScreen();
+        return;
+      }
+      
+      const question = questions[currentQuestion];
+      
+      document.getElementById('question-num').textContent = currentQuestion + 1;
+      document.getElementById('question-text').textContent = question.question;
+      
+      document.getElementById('option-left-emoji').textContent = question.left.emoji;
+      document.getElementById('option-left-text').textContent = question.left.text;
+      
+      document.getElementById('option-right-emoji').textContent = question.right.emoji;
+      document.getElementById('option-right-text').textContent = question.right.text;
+      
+      // Reset state
+      isAnswering = false;
+      lastTiltDirection = null;
+      tiltStartTime = 0;
+      timeLeft = 15;
+      updateTimer();
+      startTimer();
+    }
+    
+    function startTimer() {
+      const timerCircle = document.getElementById('timer-circle');
+      const circumference = 2 * Math.PI * 26;
+      
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        updateTimer();
+        
+        const offset = circumference * (1 - timeLeft / 15);
+        timerCircle.style.strokeDashoffset = offset;
+        
+        if (timeLeft <= 5) {
+          timerCircle.style.stroke = '#ef4444';
+          document.getElementById('timer-text').className = 'absolute inset-0 flex items-center justify-center font-bold text-lg text-red-500';
+        }
+        
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          if (!isAnswering) {
+            isAnswering = true;
+            showResult(false);
+          }
+        }
+      }, 1000);
+    }
+    
+    function updateTimer() {
+      document.getElementById('timer-text').textContent = timeLeft;
+      const timerCircle = document.getElementById('timer-circle');
+      
+      if (timeLeft > 5) {
+        timerCircle.style.stroke = '#22c55e';
+        document.getElementById('timer-text').className = 'absolute inset-0 flex items-center justify-center font-bold text-lg text-green-600';
+      }
+    }
+    
+    function showEndScreen() {
+      gameScreen.classList.add('hidden');
+      endScreen.classList.remove('hidden');
+      document.getElementById('final-score').textContent = score;
+    }
+    
+    function resetGame() {
+      currentQuestion = 0;
+      score = 0;
+      document.getElementById('score').textContent = '0';
+      endScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      loadQuestion();
+    }
+    
+    // Event Listeners
+    document.getElementById('start-btn').addEventListener('click', async () => {
+      startScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      await initFaceDetection();
+      loadQuestion();
+    });
+    
+    document.getElementById('next-btn').addEventListener('click', () => {
+      resultOverlay.classList.add('hidden');
+      currentQuestion++;
+      loadQuestion();
+    });
+    
+    document.getElementById('replay-btn').addEventListener('click', resetGame);
+    
+    // Click fallback for testing without camera
+    document.getElementById('option-left').addEventListener('click', () => {
+      if (!isAnswering && !gameScreen.classList.contains('hidden')) {
+        selectAnswer('left');
+      }
+    });
+    
+    document.getElementById('option-right').addEventListener('click', () => {
+      if (!isAnswering && !gameScreen.classList.contains('hidden')) {
+        selectAnswer('right');
+      }
+    });
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9d796a4364dd04e7',t:'MTc3MjcxNjc5NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
